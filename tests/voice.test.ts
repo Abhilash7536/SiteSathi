@@ -51,6 +51,15 @@ test("collects missing delivery fields across turns",()=>{
   assert.equal(result.pending?.ready,true);
   assert.equal(result.pending?.commands[0].received,95);
 });
+test("dictated delivery corrections keep the same draft until confirmation",()=>{
+  const first = turn(sample).pending!;
+  for (const transcript of ["Nahi, 92 nahi, 95 bags aaye hain.", "नहीं, ९२ नहीं, ९५ बैग्स आये हैं।", "92 nahi 95 bags"]) {
+    const edit = turn(transcript,first);
+    assert.deepEqual(edit.commands,[]);
+    assert.deepEqual(edit.pending?.commands,[{...first.commands[0],received:95}]);
+  }
+  assert.deepEqual(turn("92 nahi", first).pending?.commands,first.commands);
+});
 test("rejects impossible delivery counts and supports cancellation",()=>{
   const invalid=turn("Sharma se 100 bags aane the, 1 aaye aur 3 damaged hain");
   assert.equal(turn("confirm",invalid.pending).commands.length,0);

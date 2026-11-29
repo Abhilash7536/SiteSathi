@@ -78,13 +78,22 @@ function proposal(commands:ConversationCommand[],language:Language):Turn {
 
 function parseDelivery(s:string,date:string,old?:ConversationCommand):ConversationCommand|null {
   const c:ConversationCommand={...(old??newCommand("delivery",date))};
+  // Dictation sometimes omits the final verb. Resolve a short replacement
+  // only when the rejected count identifies a single field on this draft.
+  if (old) {
+    const replacement = s.match(/^(?:(?:nahi[n]?|नहीं|नही|no)[\s,.।]*)?(\d+)\s*(?:nahi[n]?|नहीं|नही)[\s,.।]+(\d+)(?:\s+(?:bags?|बैग्स?|बैग|बोरी))?[\s,.।!]*$/iu);
+    if (replacement) {
+      const matches = (["expected","received","damaged"] as const).filter(key => old[key] === Number(replacement[1]));
+      return matches.length === 1 ? {...old,[matches[0]]:Number(replacement[2])} : null;
+    }
+  }
   const supplier=s.match(/^(.{1,70}?)\s+(?:se|से)\s+/iu)?.[1]??s.match(/\bfrom\s+([\p{L}\p{M}' -]+?)(?=[,.;]|\s+(?:received|expected|and|\d)|$)/iu)?.[1];
   const material=lookup(s,materials),unit=lookup(s,units);
   if(supplier) c.supplier=supplier.trim();
   if(material) c.material=material;
   if(unit) c.unit=unit;
   const stripped=s.replace(/\d+\s+(?:nahi|nahin|नहीं|नही)(?=\s|,|$)/giu," ");
-  const labels={expected:"aane (?:the|they)|आने थे|expected|ordered",received:"aaye|aae|mile|आए|आये|मिले|received|delivered|arrived",damaged:"damaged|broken|kharab|toote|खराब|टूटे|क्षतिग्रस्त|डैमेज"};
+  const labels={expected:"aane (?:the|they)|आने थे|expected|ordered",received:"aaye|aae|mile|आये|आए|आये|मिले|received|delivered|arrived",damaged:"damaged|broken|kharab|toote|खराब|टूटे|क्षतिग्रस्त|डैमेज"};
   let changed=false;
   for(const key of Object.keys(labels) as (keyof typeof labels)[]){
     const label="(?:"+labels[key]+")";

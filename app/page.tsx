@@ -716,10 +716,7 @@ export default function SiteSathi() {
   };
   function microphone() {
     if (recording) {
-      if (spoken.current) spoken.current.onend = () => setRecording(false);
       spoken.current?.stop();
-      spoken.current = null;
-      setRecording(false);
       return;
     }
     const w = window as VoiceWindow,
@@ -736,26 +733,45 @@ export default function SiteSathi() {
     spoken.current = rec;
     rec.lang = language === "English" ? "en-IN" : "hi-IN";
     rec.interimResults = true;
-    rec.continuous = false;
+    const editingDelivery = pending?.commands.some(command => command.kind === "delivery") ?? false;
+    rec.continuous = editingDelivery;
+    let finalText = "";
+    let finishTimer: ReturnType<typeof setTimeout> | undefined;
+    function finish() {
+      clearTimeout(finishTimer);
+      if (spoken.current !== rec) return;
+      spoken.current = null;
+      rec.onresult = rec.onerror = rec.onend = null;
+      setRecording(false);
+      if (finalText.trim()) latest.current(finalText);
+    }
     let startedAt = Date.now();
     let retried = false;
     let retryOnEnd = false;
     setNotice("");
     setError("");
     rec.onresult = (e) => {
+      if (spoken.current !== rec) return;
+      clearTimeout(finishTimer);
       const items = Array.from(e.results);
       const value = items.map((x) => x[0].transcript).join(" ");
       setText(value);
+      finalText = items.filter(x => x.isFinal).map(x => x[0].transcript).join(" ");
       if (items.every((x) => x.isFinal)) {
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.stop();
-        setRecording(false);
-        latest.current(value);
+        const stop = () => {
+          if (spoken.current !== rec) return;
+          rec.stop();
+          finish();
+        };
+        if (!editingDelivery) stop();
+        else if (!/(?:\bnahi[n]?|\bno|नहीं|नही)[\s,.!।]*$/iu.test(value))
+          finishTimer = setTimeout(stop, 1500);
       }
     };
     rec.onerror = (e) => {
       if (spoken.current !== rec) return;
+      clearTimeout(finishTimer);
+      finalText = "";
       if (
         e.error === "no-speech" &&
         !retried &&
@@ -803,7 +819,7 @@ export default function SiteSathi() {
           setNotice("The microphone could not restart. Tap to try again.");
         }
       }
-      setRecording(false);
+      finish();
     };
     try {
       rec.start();

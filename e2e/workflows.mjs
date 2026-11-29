@@ -61,9 +61,19 @@ export async function workflows(browser, url, mobile) {
   await speak('Sharma se 100 cement bags aane the, 92 aaye aur 3 damaged hain');
   await reply(/89/);
   assert.equal((await state()).deliveries.length,0);
-  await speak('Nahi, 92 nahi, 95 bags aaye hain');
-  await reply(/92/);
-  assert.match(await evaluate(()=>document.querySelector('[aria-label="Delivery draft"]').innerText),/95/);
+  await click('Start recording');
+  await onPage('Listening');
+  const correctionSegment = (parts) => evaluate(parts => {
+    const results = parts.map(transcript => Object.assign([{transcript}],{isFinal:true}));
+    window.__recognizer.onresult({resultIndex:results.length-1,results});
+  },parts);
+  await correctionSegment(['Nahi, 92 nahi,']);
+  await onPage('Listening');
+  await correctionSegment(['Nahi, 92 nahi,','95 bags aaye hain.']);
+  await until(async()=>/Missing\s+5\s+Excess\s+0\s+Usable\s+92/u.test(
+    await evaluate(()=>document.querySelector('[aria-label="Delivery draft"]').innerText)
+  ),'corrected delivery preview');
+  assert.equal((await state()).deliveries.length,0);
   await speak('Haan, save kar do');
   await waitState(s=>s.deliveries.length===1,'delivery saved');
   assert.deepEqual((( { expected,received,damaged })=>[expected,received,damaged])((await state()).deliveries[0]),[100,95,3]);
